@@ -1,6 +1,6 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Animal Nations v0.2</title>
+<title>Animal Nations v0.3</title>
 <meta name="claude:search" content="Dikey ekranlı 2D hayvan yarışı oyunu prototipi. Sekiz bayraklı takım yarışır, test hediyesi butonlarıyla hızlandırılır. TikTok LIVE tarzı etkileşim simülasyonu.">
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
 <style>
@@ -81,7 +81,14 @@ function animal(i,x,y,ph,s=1){const k=T[i][2],main=g;g=og;g.setTransform(3,0,0,3
 let R,state,clock,raceNo=0,feed=[],pending=[],sel=0,dur=180,snd=false,ac,fx=[],winner,banner='',bt=0,streak={i:-1,n:0};
 const seen=new Set();let day=new Date().toDateString(),wins=Array(8).fill(0);
 try{const d=JSON.parse(localStorage.an||'{}');if(d.day==day)wins=d.wins}catch(e){}
-function beep(f,d=.12,at=0,type='triangle'){if(!snd)return;const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+at;o.type=type;o.frequency.value=f;v.gain.setValueAtTime(.15,t);v.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(v).connect(ac.destination);o.start(t);o.stop(t+d)}
+let out,noise;
+function beep(f,d=.12,at=0,type='triangle',vol=.15,to){if(!snd)return;const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+at;o.type=type;o.frequency.setValueAtTime(f,t);if(to)o.frequency.exponentialRampToValueAtTime(to,t+d);v.gain.setValueAtTime(.001,t);v.gain.linearRampToValueAtTime(vol,t+.015);v.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(v).connect(out);o.start(t);o.stop(t+d+.02)}
+function drum(d,vol,hz,at=0){if(!snd)return;const n=ac.createBufferSource(),f=ac.createBiquadFilter(),v=ac.createGain(),t=ac.currentTime+at;n.buffer=noise;f.type='highpass';f.frequency.value=hz;v.gain.setValueAtTime(vol,t);v.gain.exponentialRampToValueAtTime(.001,t+d);n.connect(f).connect(v).connect(out);n.start(t);n.stop(t+d)}
+// her takıma özgün marş motifi (gerçek marş değil): 16 adım, yarım ses, null = es
+const _=null,M=[[0,_,0,7,5,_,7,_,8,7,5,3,2,_,0,_],[0,_,3,5,7,_,7,10,12,_,10,7,5,7,3,_],[7,_,7,5,3,_,5,7,8,_,7,5,3,2,0,_],[0,1,4,_,5,4,1,_,7,_,8,7,4,_,1,0],
+[0,3,5,_,7,_,5,3,10,_,7,5,3,_,0,_],[0,_,5,_,7,8,7,5,3,_,5,7,5,_,0,_],[0,_,1,4,5,_,4,1,8,_,7,5,4,1,0,_],[0,2,3,_,7,_,8,7,3,2,3,7,2,_,0,_]];
+const hz=n=>220*2**(n/12),brass=(n,d,at=0,vol=.09)=>{beep(hz(n),d,at,'sawtooth',vol);beep(hz(n)*1.006,d,at,'square',vol*.45);beep(hz(n-12),d,at,'triangle',vol)};
+function horn(i,at=0){M[i].slice(0,8).forEach((n,k)=>{if(n!=_)brass(n+12,.22,at+k*.11,.11)});drum(.4,.25,3000,at+.9)}
 const say=s=>{banner=s;bt=2.5};
 function newRace(){raceNo++;state='count';clock=10;winner=null;fx=[];
  R=T.map(()=>({p:0,score:0,boost:0,power:0,luck:1,ph:Math.random()*7,combo:0,n:0,last:-99,cd:0,users:{}}));
@@ -97,13 +104,13 @@ function apply({user,team,coins,count=1}){const r=R[team],v=coins*count;
  const m=1+(r.combo-1)*.08;
  r.power=Math.max(r.boost>0?r.power:0,Math.min(pw*m,2.4));r.boost=Math.min(r.boost+d,14);
  feed.unshift({user,team,v});feed.length=Math.min(feed.length,3);
- beep(330+tier*180,.1+tier*.12);if(tier>1)beep(660+tier*180,.3,.1)}
+ beep(330+tier*180,.1+tier*.12);if(tier>0&&state=='race')horn(team)}
 const order=()=>[...R.keys()].sort((a,b)=>R[b].p-R[a].p||R[b].score-R[a].score);
 function finish(){const o=order();winner=o[0];state='end';clock=14;
  streak=streak.i==winner?{i:winner,n:streak.n+1}:{i:winner,n:1};
  if(new Date().toDateString()!=day){day=new Date().toDateString();wins.fill(0)}
  wins[winner]++;try{localStorage.an=JSON.stringify({day,wins})}catch(e){}
- [523,659,784,1047,784,1047].forEach((f,i)=>beep(f,.25,i*.16))}
+ horn(winner);horn(winner,1.1);brass(12,1.4,2.2,.14)}
 function update(dt){now+=dt;clock-=dt;bt-=dt;
  const sec=Math.ceil(clock);
  if(sec!=lastSec){lastSec=sec;if(state=='count'&&sec<=3)beep(440);if(state=='race'&&sec<=30)beep(sec%2?110:98,.3,0,'sine')}
@@ -180,14 +187,25 @@ setInterval(()=>{if(demo&&!live&&state=='race')gift(Math.random()*8|0,[1,1,1,1,3
 btn('Süre: 3 dk',b=>{dur=dur==180?300:dur==300?60:180;b.textContent='Süre: '+dur/60+' dk'});
 // ---- özgün müzik: kodla üretilir ----
 let step=0,musicOn=true;
-function music(){if(!snd||!musicOn||state=='end')return;const hot=state=='race'&&clock<=30,root=[110,87,130,98][(step>>4)%4];
- if(step%4==0)beep(55,.18,0,'sine');if(step%8==4)beep(180,.05,0,'square');
- if(step%2==0)beep(root,.16,0,'triangle');beep(root*[2,3,4,3][step%4]*(hot?2:1),.07,0,'sine');step++}
+let lead=-1,leadAt=0;
+function music(){if(!R)return;const o=order(),l=o[0];
+ if(state=='race'&&l!=lead&&now-leadAt>7&&R[l].p>.03){lead=l;leadAt=now;say(T[l][0]+' öne geçti!');horn(l)}
+ if(!snd||!musicOn||state=='end')return;const hot=state=='race'&&clock<=30,i=state=='race'?l:sel,n=M[i][step%16],root=[0,-4,3,-2][(step>>4)%4];
+ if(step%4==0)beep(130,.16,0,'sine',.5,45);
+ if(step%8==4||step%16==15)drum(.14,.2,1500);
+ if(hot||step%2)drum(.04,.08,7000);
+ if(step%2==0)beep(hz(root-24+(step%8==6?7:0)),.2,0,'sawtooth',.07);
+ if(n!=_)brass(n+(hot?12:0),.2);step++}
 let mt;const tempo=()=>{music();mt=setTimeout(tempo,state=='race'&&clock<=30?120:165)};tempo();
-function sound(){if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();snd=true;navigator.wakeLock?.request('screen').catch(()=>{})}ac.resume()}
-btn('Müzik aç/kapat',()=>musicOn=!musicOn);
+function sound(){if(!ac){const A=window.AudioContext||window.webkitAudioContext;ac=new A();
+ try{navigator.audioSession.type='playback'}catch(e){}
+ out=ac.createDynamicsCompressor();out.connect(ac.destination);noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=noise.getChannelData(0);for(let j=0;j<d.length;j++)d[j]=Math.random()*2-1;
+ navigator.wakeLock?.request('screen').catch(()=>{})}
+ snd=true;if(ac.state!='running')ac.resume()}
+btn('🔊 Ses testi',()=>{sound();horn(sel)}).style.gridColumn='span 3';
+btn('Müzik: açık',b=>{musicOn=!musicOn;b.textContent=musicOn?'Müzik: açık':'Müzik: kapalı'});
 btn('Yayını başlat (ekranı temizle)',()=>{sound();P.hidden=true}).style.gridColumn='span 4';
-document.addEventListener('pointerdown',sound,{once:true});
+document.addEventListener('click',sound);document.addEventListener('touchend',sound);
 document.head.append(Object.assign(document.createElement('style'),{textContent:'#p[hidden]{display:none}#p{max-height:40%;overflow:auto}'}));
 $('c').onclick=()=>P.hidden=false;
 if(cfg.user&&cfg.key)connect();
